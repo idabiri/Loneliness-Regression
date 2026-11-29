@@ -1,5 +1,5 @@
-# Title:
-# Author: Iyanu Dabiri
+# Title: EDA
+# Author: Iyanu Dabiri & Stephanie De Los Santos Avila
 # Research Questions:
 
 # How do differences in social connection and emotional support help explain
@@ -10,10 +10,20 @@
 # How does the frequency of loneliness differ across U.S. regions?
 # Is the number of close friends a person has associated with how frequently they experience loneliness?
 # Is more frequent in-person contact with close friends associated with less loneliness?
+#	Is more frequent phone or video communication with close friends associated with less loneliness? 
+#	Is access to emotional support from friends associated with less loneliness? 
+#	Is access to emotional support from family associated with less loneliness?
+#	Do levels of social connection and emotional support differ across gender, racial/ethnic, and regional groups?
+#	Do social connection and emotional support help explain some of the observed differences in loneliness across demographic groups?
+#	Does the relationship between social connection and loneliness vary across gender, racial/ethnic, or regional groups? (more advanced analysis question)
+#	Does the relationship between emotional support and loneliness vary across gender, racial/ethnic, or regional groups? (more advanced analysis question)
+
 
 
 # ------------ File & Library Import ------------ 
 install.packages("survey")
+install.packages("car")
+library(car)
 library(readxl)
 library(dplyr)
 library(survey) # for the weights used for Race
@@ -25,7 +35,7 @@ atp <- read.csv("ATP W154.csv")
 
 # Subset Dataset to Include Needed (Renamed) Variables for Analysis
 atp_final <- atp |> 
-  select(F_AGECAT, F_RACETHNMOD, F_GENDER, F_CREGION, WEIGHT_W154, FEELMOD_a_W154, 
+  select(QKEY, F_AGECAT, F_RACETHNMOD, F_GENDER, F_CREGION, F_MARITAL, WEIGHT_W154, FEELMOD_a_W154, 
          CLOSEFRI_W154, COMMFRI_c_W154, EMOSUPPFAM_a_W154, EMOSUPPFAM_b_W154, EMOSUPPFAM_c_W154, 
          EMOSUPPFAM_d_W154, EMOSUPPOTH_a_W154, EMOSUPPOTH_c_W154) |> 
   rename(FEEL_LONELY = FEELMOD_a_W154,
@@ -40,9 +50,14 @@ atp_final <- atp |>
   glimpse()
 
 
-# Recode 99s to NA (???)
+# Recode 99s to NA
 atp_final <- atp_final |> 
   mutate(across(everything(), ~ na_if(.x, 99)))
+
+# Recode EMOSUPPFAM 6 (Does not apply) to NA
+atp_final <- atp_final |> 
+  mutate(across(c(EMOSUPP_SPOUSE, EMOSUPP_MOM, EMOSUPP_DAD, EMOSUPP_OTHFAM), 
+                ~ na_if(.x, 6)))
 
 
 #Rename variables
@@ -64,9 +79,12 @@ atp_final <- atp_final |>
 
 # Making FEEL_LONELY into a binary variable
 atp_final <- atp_final |> 
-  mutate(
-    IS_LONELY = if_else(FEEL_LONELY != 1 & FEEL_LONELY != 2, 0, 1, missing = NA)
-  )
+  mutate(IS_LONELY = case_when(FEEL_LONELY %in% c(1, 2, 3) ~ 1,
+                               FEEL_LONELY %in% c(4, 5) ~ 0,
+                               TRUE ~ NA_real_))
+
+# checking for duplicates
+sum(duplicated(atp_final$QKEY))
 
 # Import the weights that will be used throughout analysis
 weight <- svydesign(ids = ~1, data = atp_final, weights = ~WEIGHT_W154)
@@ -79,6 +97,7 @@ table(atp_final$F_AGECAT, useNA = "always")
 table(atp_final$F_RACETHNMOD, useNA = "always")
 table(atp_final$F_GENDER, useNA = "always")
 table(atp_final$F_CREGION, useNA = "always")
+table(atp_final$F_MARITAL, useNA = "always")
 table(atp_final$FEEL_LONELY, useNA = "always")
 table(atp_final$CLOSE_FRIEND, useNA = "always") 
 table(atp_final$COMMFRI_IRL, useNA = "always")
@@ -113,6 +132,7 @@ round(svytable(~IS_LONELY + F_AGECAT, design = weight) |> prop.table(margin = 2)
 round(svytable(~IS_LONELY + F_RACETHNMOD, design = weight) |> prop.table(margin = 2) * 100, digits = 1)
 round(svytable(~IS_LONELY + F_GENDER, design = weight) |> prop.table(margin = 2) * 100, digits = 1)
 round(svytable(~IS_LONELY + F_CREGION, design = weight) |> prop.table(margin = 2) * 100, digits = 1)
+round(svytable(~IS_LONELY + F_MARITAL, design = weight) |> prop.table(margin = 2) * 100, digits = 1)
 
 # Close friends by lonliness
 round(svytable(~CLOSE_FRIEND + IS_LONELY, design = weight) |> prop.table(margin = 2) * 100, digits = 1)
@@ -569,13 +589,11 @@ lonely_irl|>
 # Chi-square Test to Check Association
 chisq.test(svytable(~IS_LONELY + COMMFRI_IRL, design = weight)) # significant
 
+chisq.test(svytable(~IS_LONELY + F_MARITAL, design = weight)) # significant
 
 # ------------ Normality Checks for Multicollinearity ------------
 
 # Independence of variables
-install.packages("car")
-library(car)
-
 # Linear regression model
 model <- lm(FEEL_LONELY ~ EMOSUPP_MOM + EMOSUPP_DAD + EMOSUPP_OTHFAM, data = atp_final)
 
