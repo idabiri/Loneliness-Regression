@@ -1,6 +1,6 @@
 # import dataset
 library(readxl)
-loneliness_survey <- read.csv("ATP W154.csv")
+loneliness_survey <- read_xlsx("ATP W154.xlsx")
 View(loneliness_survey)
 library(survey)
 
@@ -1977,16 +1977,6 @@ inperson_forest_plot <- ggplot(
 # Display plot
 inperson_forest_plot
 
-# Save high-resolution image for Canva
-ggsave(
-  filename = "InPerson_Forest_Plot.png",
-  plot = inperson_forest_plot,
-  width = 9,
-  height = 5,
-  dpi = 300,
-  bg = "white"
-)
-
 
 # ------------------- Comparing Models 1-4 w/ Common sample  ------------------# 
 
@@ -2532,3 +2522,182 @@ loneliness_by_online <- loneliness_focused_dataset |>
   )
 
 loneliness_by_online
+
+
+####---------------- Multiple-series dot chart: Communication ----------------####
+
+# Combining all four communication variables into one dataset
+
+communication_data <- loneliness_focused_dataset |>
+  select(
+    lonely_binary,
+    WEIGHT_W154,
+    COMMFRI_a_W154,
+    COMMFRI_b_W154,
+    COMMFRI_c_W154,
+    COMMFRI_d_W154
+  ) |>
+  pivot_longer(
+    cols = starts_with("COMMFRI"),
+    names_to = "communication_method",
+    values_to = "frequency"
+  ) |>
+  mutate(
+    communication_method = recode(
+      communication_method,
+      "COMMFRI_a_W154" = "Phone/video calls",
+      "COMMFRI_b_W154" = "Texting",
+      "COMMFRI_c_W154" = "In-person",
+      "COMMFRI_d_W154" = "Social media"
+    )
+  )
+
+
+# Calculate weighted percentage frequently lonely
+
+communication_summary <- communication_data |>
+  filter(
+    !is.na(frequency),
+    !is.na(lonely_binary)
+  ) |>
+  group_by(communication_method, frequency) |>
+  summarise(
+    sample_size = n(),
+    weighted_percent_lonely = weighted.mean(
+      lonely_binary,
+      WEIGHT_W154
+    ) * 100,
+    .groups = "drop"
+  )
+
+
+# Create multiple-series dot chart
+
+ggplot(
+  communication_summary,
+  aes(
+    x = weighted_percent_lonely,
+    y = frequency,
+    color = communication_method
+  )
+) +
+  geom_point(size = 6) +
+  scale_x_continuous(
+    labels = function(x) paste0(x, "%")
+  ) +
+  scale_color_manual(
+    values = c(
+      "In-person" = "#1B5E20",
+      "Phone/video calls" = "#4CAF50",
+      "Texting" = "#8BC34A",
+      "Social media" = "#11887a"
+    )
+  ) +
+  labs(
+    title = "Figure X: Communication Frequency and Loneliness",
+    x = "Weighted Percent Frequently Lonely",
+    y = "Frequency of Communication",
+    color = "Communication Method"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    legend.position = "right"
+  )
+
+
+
+####---------------- Multiple-series dot chart: Emotional Support ----------------####
+
+# Combining emotional support variables into one dataset
+
+emotional_support_data <- loneliness_focused_dataset |>
+  select(
+    lonely_binary,
+    WEIGHT_W154,
+    EMOSUPPFAM_a_W154,
+    EMOSUPPFAM_b_W154,
+    EMOSUPPFAM_c_W154,
+    EMOSUPPFAM_d_W154,
+    EMOSUPPOTH_a_W154,
+    EMOSUPPOTH_b_W154,
+    EMOSUPPOTH_c_W154
+  ) |>
+  pivot_longer(
+    cols = starts_with("EMOSUPP"),
+    names_to = "support_source",
+    values_to = "likelihood"
+  ) |>
+  mutate(
+    support_source = recode(
+      support_source,
+      "EMOSUPPFAM_a_W154" = "Spouse/partner",
+      "EMOSUPPFAM_b_W154" = "Mother",
+      "EMOSUPPFAM_c_W154" = "Father",
+      "EMOSUPPFAM_d_W154" = "Other family",
+      "EMOSUPPOTH_a_W154" = "Friend",
+      "EMOSUPPOTH_b_W154" = "Online platforms",
+      "EMOSUPPOTH_c_W154" = "Mental-health professional"
+    )
+  )
+
+
+# Calculate weighted percentage frequently lonely
+
+emotional_support_summary <- emotional_support_data |>
+  filter(
+    !is.na(likelihood),
+    !is.na(lonely_binary)
+  ) |>
+  group_by(support_source, likelihood) |>
+  summarise(
+    sample_size = n(),
+    weighted_percent_lonely = weighted.mean(
+      lonely_binary,
+      WEIGHT_W154
+    ) * 100,
+    .groups = "drop"
+  )
+
+
+# View results
+
+emotional_support_summary
+
+
+# Create multiple-series dot chart
+
+ggplot(
+  emotional_support_summary,
+  aes(
+    x = weighted_percent_lonely,
+    y = likelihood,
+    color = support_source
+  )
+) +
+  geom_point(size = 5) +
+  scale_x_continuous(
+    labels = function(x) paste0(x, "%")
+  ) +
+  scale_color_manual(
+    values = c(
+      "Spouse/partner" = "#556B2F",
+      "Mother" = "#8FBC8F",
+      "Father" = "#8B5E3C",
+      "Other family" = "#A47742",
+      "Friend" = "#526B85",
+      "Online platforms" = "#6E8B3D",
+      "Mental-health professional" = "#856477"
+    )
+  ) +
+  labs(
+    title = "Figure X: Emotional Support and Loneliness",
+    x = "Weighted Percent Frequently Lonely",
+    y = "Likelihood of Seeking Emotional Support",
+    color = "Support Source"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    legend.position = "right"
+  )
